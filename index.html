@@ -44,7 +44,7 @@
   <div id="app" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"></div>
 
   <script>
-    const STORAGE_KEY = "cung_nhau_thap_nen_khkt_vt_v1";
+    const STORAGE_KEY = "cung_nhau_thap_nen_khkt_vt_v2";
 
     const formatVND = (amount) => {
       const num = Number(amount) || 0;
@@ -63,41 +63,36 @@
     const createInitialState = () => {
       const currentYear = new Date().getFullYear();
       const baseMembers = [
-        { id: "m1", name: "Nguyễn Minh Anh", birthday: "03-14", contribution: 500000 },
-        { id: "m2", name: "Trần Quốc Bảo", birthday: "05-22", contribution: 500000 },
-        { id: "m3", name: "Lê Thu Hà", birthday: "07-09", contribution: 300000 },
-        { id: "m4", name: "Phạm Đức Huy", birthday: "09-18", contribution: 500000 },
-        { id: "m5", name: "Võ Khánh Linh", birthday: "11-04", contribution: 300000 },
-        { id: "m6", name: "Đặng Hoàng Nam", birthday: "12-19", contribution: 500000 }
+        { id: "m1", name: "Nguyễn Văn Lực", birthday: "11-30", contribution: 500000 },
+        { id: "m2", name: "Nguyễn Tôn Huân", birthday: "07-13", contribution: 500000 },
+        { id: "m3", name: "Nguyễn Duyệt Thanh", birthday: "03-02", contribution: 500000 },
+        { id: "m4", name: "Giang Sơn Hà", birthday: "03-30", contribution: 500000 },
+        { id: "m5", name: "Lê Thanh Mai", birthday: "09-09", contribution: 500000 },
+        { id: "m6", name: "Lâm Thanh Nhã", birthday: "03-21", contribution: 500000 },
+        { id: "m7", name: "Nguyễn Sĩ Duy", birthday: "05-20", contribution: 500000 },
+        { id: "m8", name: "Trần Mạnh Cường", birthday: "08-31", contribution: 500000 },
+        { id: "m9", name: "Nguyễn Đinh Thành Thuấn", birthday: "05-26", contribution: 500000 },
+        { id: "m10", name: "La Minh Đức", birthday: "10-12", contribution: 300000 },
+        { id: "m11", name: "Cỏ Hồng", birthday: "09-20", contribution: 500000 },
+        { id: "m12", name: "Lê Nguyễn Chấn Vĩ", birthday: "01-13", contribution: 300000 }
       ];
 
       const buildYearEvents = (year, members) =>
-        members.map((m, idx) => ({
+        members.map((m) => ({
           id: `ev_${year}_${m.id}`,
           memberId: m.id,
           memberName: m.name,
           birthday: `${year}-${m.birthday}`,
           amount: m.contribution,
-          paid: idx === 0,
+          paid: false,
           attendingUnpaid: false,
           note: "",
           partyLocation: "Quán ăn gần cơ quan",
           partyTime: "17h30",
-          expenseAmount: idx === 0 ? 1450000 : 0,
-          expenseNote: idx === 0 ? "Đặt tiệc liên hoan sinh nhật" : "",
-          flowers: idx === 0 ? 12 : 0,
-          wishes:
-            idx === 0
-              ? [
-                  {
-                    id: "w_init_1",
-                    author: "Trần Quốc Bảo",
-                    text: "Chúc mừng sinh nhật anh/chị, luôn mạnh khỏe và nhiều năng lượng tích cực nhé!",
-                    time: "Hôm nay",
-                    reply: "Cảm ơn Bảo nhiều nhé, tối nay nhớ có mặt đông đủ!"
-                  }
-                ]
-              : [],
+          expenseAmount: 0,
+          expenseNote: "",
+          flowers: 0,
+          wishes: [],
           memories: [],
           invoices: []
         }));
@@ -108,13 +103,13 @@
         activeTab: "events",
         selectedYear: currentYear,
         simulatedMonth: new Date().getMonth() + 1,
-        selectedEventId: `ev_${currentYear}_m1`,
+        selectedEventId: `ev_${currentYear}_m12`,
         detailTab: "memories",
         members: baseMembers,
         years: {
           [currentYear]: {
             year: currentYear,
-            openingBalance: 600000,
+            openingBalance: 0,
             events: buildYearEvents(currentYear, baseMembers)
           }
         }
@@ -278,7 +273,6 @@
       });
     };
 
-    // Hành động người dùng
     window.toggleManagerMode = () => {
       if (state.isManager) {
         state.isManager = false;
@@ -538,7 +532,7 @@
       if (!state.isManager) return;
       const form = event.target;
       const name = form.memberName.value.trim();
-      const monthDay = form.memberBirthday.value; // MM-DD
+      const monthDay = form.memberBirthday.value;
       const contribution = Number(form.memberContribution.value) || 500000;
       if (!name || !monthDay) return;
 
@@ -667,7 +661,6 @@
       const isDeficit = summary.netBalance < 0;
 
       root.innerHTML = `
-        <!-- Thanh điều khiển trên cùng -->
         <header class="pastel-card rounded-3xl p-5 sm:p-6 mb-6">
           <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
@@ -684,7 +677,6 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-              <!-- Chọn năm -->
               <label class="flex items-center gap-1.5 bg-white border border-teal-200 rounded-xl px-3 py-2 text-sm">
                 <span class="text-slate-500 font-medium">Năm:</span>
                 <select onchange="setYear(this.value)" class="font-bold text-teal-900 bg-transparent focus:outline-none">
@@ -696,7 +688,6 @@
                 </select>
               </label>
 
-              <!-- Kiểm tra tháng thông báo sinh nhật -->
               <label class="flex items-center gap-1.5 bg-white border border-sky-200 rounded-xl px-3 py-2 text-sm">
                 <span class="text-slate-500 font-medium">Thông báo tháng:</span>
                 <select onchange="setSimulatedMonth(this.value)" class="font-semibold text-sky-900 bg-transparent focus:outline-none">
@@ -735,7 +726,6 @@
             </div>
           </div>
 
-          <!-- Banner thông báo sinh nhật khi vào tháng của thành viên -->
           <div class="mt-5 rounded-2xl p-4 ${
             monthEvents.length > 0
               ? "bg-gradient-to-r from-amber-100/90 via-rose-100/80 to-teal-100/80 border border-amber-200"
@@ -778,7 +768,6 @@
           </div>
         </header>
 
-        <!-- 4 Thẻ tổng quan tài chính -->
         <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
           <div class="pastel-card rounded-2xl p-5">
             <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Quỹ Tồn Đầu Kỳ</p>
@@ -817,7 +806,6 @@
           </div>
         </section>
 
-        <!-- Các Tab chuyển đổi trang chính -->
         <nav class="flex flex-wrap gap-2 mb-6">
           <button
             onclick="setTab('events')"
@@ -851,7 +839,6 @@
           </button>
         </nav>
 
-        <!-- Nội dung theo Tab -->
         ${renderActiveTabContent(yearData, sortedEvents, activeEvent)}
       `;
     }
@@ -1017,10 +1004,8 @@
         `;
       }
 
-      // Tab 1: Đợt Sinh Nhật & Sự Kiện
       return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <!-- Cột trái: Danh sách các đợt sinh nhật trong năm -->
           <aside class="lg:col-span-4 space-y-2.5">
             <div class="pastel-card rounded-2xl p-4">
               <h2 class="text-sm font-bold uppercase tracking-wider text-slate-600 mb-3">
@@ -1059,7 +1044,6 @@
             </div>
           </aside>
 
-          <!-- Cột phải: Chi tiết đợt sinh nhật đang chọn -->
           <div class="lg:col-span-8 space-y-6">
             ${
               activeEvent
@@ -1097,7 +1081,6 @@
             </button>
           </div>
 
-          <!-- 2 Không gian chính: Lưu trữ kỷ niệm & Hóa đơn -->
           <div class="flex flex-wrap gap-2 mt-5 mb-6">
             <button
               onclick="setDetailTab('memories')"
@@ -1138,7 +1121,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- Sổ Lời Chúc Mừng -->
           <div class="rounded-2xl bg-rose-50/50 border border-rose-100 p-5">
             <h3 class="text-base font-bold text-slate-900 mb-3">💌 Sổ Lời Chúc Mừng</h3>
 
@@ -1203,7 +1185,6 @@
             </div>
           </div>
 
-          <!-- Album Ảnh Vui Kỷ Niệm -->
           <div class="rounded-2xl bg-teal-50/50 border border-teal-100 p-5">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
               <h3 class="text-base font-bold text-slate-900">📸 Album Ảnh Vui Kỷ Niệm</h3>
@@ -1251,7 +1232,6 @@
       const invoices = ev.invoices || [];
       return `
         <div class="space-y-5">
-          <!-- Bảng Kê Khoản Chi -->
           <div class="rounded-2xl bg-amber-50/50 border border-amber-200/80 p-5">
             <h3 class="text-base font-bold text-slate-900 mb-3">🧾 Bảng Kê Khoản Chi</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -1266,7 +1246,6 @@
             </div>
           </div>
 
-          <!-- Kho Lưu Trữ Hóa Đơn -->
           <div class="rounded-2xl bg-white border border-slate-200 p-5">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
               <h3 class="text-base font-bold text-slate-900">Kho Lưu Trữ Hóa Đơn</h3>
@@ -1345,7 +1324,6 @@
             </button>
           </div>
 
-          <!-- Form nhập chi tiêu & thông tin buổi tiệc -->
           <form onsubmit="savePartyAndExpense(event, '${ev.id}')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Giờ tiệc</label>
@@ -1370,7 +1348,6 @@
             </div>
           </form>
 
-          <!-- Danh sách chốt dự kiến trước giờ tiệc -->
           <div class="rounded-2xl bg-teal-50/60 border border-teal-200 p-4">
             <p class="text-xs font-bold uppercase tracking-wider text-teal-900 mb-2">
               Danh sách chốt tham dự buổi tiệc (${guestList.length} người)
@@ -1393,7 +1370,6 @@
             </div>
           </div>
 
-          <!-- Bảng theo dõi đóng quỹ từng thành viên -->
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
