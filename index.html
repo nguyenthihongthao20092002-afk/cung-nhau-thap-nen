@@ -43,8 +43,41 @@
 <body class="antialiased selection:bg-teal-200 selection:text-teal-950">
   <div id="app" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"></div>
 
-  <script>
-    const STORAGE_KEY = "cung_nhau_thap_nen_khkt_vt_v2";
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // DÁN CẤU HÌNH FIREBASE CỦA BẠN VÀO ĐÂY
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const STORAGE_KEY = "cung_nhau_thap_nen_khkt_vt_v3";
+    const isFirebaseReady =
+      FIREBASE_CONFIG.apiKey &&
+      !FIREBASE_CONFIG.apiKey.startsWith("YOUR_") &&
+      FIREBASE_CONFIG.projectId &&
+      !FIREBASE_CONFIG.projectId.startsWith("YOUR_");
+
+    let db = null;
+    let sharedDocRef = null;
+    let syncStatus = "Đang khởi tạo...";
+
+    if (isFirebaseReady) {
+      const fbApp = initializeApp(FIREBASE_CONFIG);
+      db = getFirestore(fbApp);
+      sharedDocRef = doc(db, "room_funds", "khkt_vt_shared_state");
+    }
 
     const formatVND = (amount) => {
       const num = Number(amount) || 0;
@@ -116,7 +149,7 @@
       };
     };
 
-    let state = (() => {
+    const loadLocalState = () => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -125,18 +158,41 @@
           return { ...init, ...parsed, isManager: false };
         }
       } catch (e) {
-        console.warn("Không thể đọc dữ liệu lưu trữ:", e);
+        console.warn("Không thể đọc dữ liệu cục bộ:", e);
       }
       return createInitialState();
-    })();
+    };
 
-    const saveState = () => {
+    let state = loadLocalState();
+
+    const serializeSharedState = () => {
+      const toSave = { ...state };
+      delete toSave.isManager;
+      return toSave;
+    };
+
+    const saveState = async () => {
+      const payload = serializeSharedState();
       try {
-        const toSave = { ...state };
-        delete toSave.isManager;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       } catch (e) {
-        alert("Dung lượng lưu trữ trình duyệt đã đầy (thường do nhiều ảnh kích thước lớn). Hãy dùng chức năng Sao lưu hoặc xóa bớt ảnh cũ.");
+        console.warn("LocalStorage đầy:", e);
+      }
+
+      if (isFirebaseReady && sharedDocRef) {
+        syncStatus = "Đang đồng bộ...";
+        render();
+        try {
+          await setDoc(sharedDocRef, payload);
+          syncStatus = "Đã đồng bộ đám mây";
+        } catch (err) {
+          console.error("Lỗi ghi Firestore:", err);
+          syncStatus = "Lỗi đồng bộ đám mây (kiểm tra kích thước ảnh hoặc quyền Firestore)";
+          alert("Không thể đồng bộ lên đám mây. Nếu bạn vừa tải ảnh lớn, hãy thử ảnh nhỏ hơn.");
+        }
+        render();
+      } else {
+        syncStatus = "Chế độ cục bộ (chưa cấu hình Firebase)";
       }
     };
 
@@ -308,7 +364,6 @@
       if (!yData.events.some((e) => e.id === state.selectedEventId)) {
         state.selectedEventId = yData.events[0]?.id || "";
       }
-      saveState();
       render();
     };
 
@@ -609,7 +664,7 @@
     };
 
     window.exportBackupJSON = () => {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(serializeSharedState(), null, 2));
       const dl = document.createElement("a");
       dl.setAttribute("href", dataStr);
       dl.setAttribute("download", `cung-nhau-thap-nen-KHKT-VT-${new Date().toISOString().slice(0, 10)}.json`);
@@ -630,7 +685,7 @@
             state = { ...createInitialState(), ...imported, isManager: true };
             saveState();
             render();
-            alert("Khôi phục dữ liệu thành công!");
+            alert("Khôi phục và đồng bộ dữ liệu thành công!");
           } else {
             alert("File sao lưu không hợp lệ.");
           }
@@ -664,9 +719,17 @@
         <header class="pastel-card rounded-3xl p-5 sm:p-6 mb-6">
           <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-100/80 text-teal-900 text-xs font-semibold mb-2">
-                <span>🕯️</span>
-                <span>Sổ quỹ &amp; Sinh nhật nhiều năm</span>
+              <div class="inline-flex flex-wrap items-center gap-2 mb-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-100/80 text-teal-900 text-xs font-semibold">
+                  <span>🕯️</span>
+                  <span>Sổ quỹ &amp; Sinh nhật nhiều năm</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                  isFirebaseReady ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"
+                }">
+                  <span>☁️</span>
+                  <span>${escapeHTML(syncStatus)}</span>
+                </span>
               </div>
               <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Cùng nhau thắp nến
@@ -1425,7 +1488,43 @@
       `;
     }
 
-    render();
+    if (isFirebaseReady && sharedDocRef) {
+      syncStatus = "Đang kết nối đám mây...";
+      render();
+      onSnapshot(
+        sharedDocRef,
+        (snap) => {
+          if (snap.exists()) {
+            const remoteData = snap.data();
+            const keepManager = state.isManager;
+            const keepSelectedYear = state.selectedYear;
+            const keepSelectedEventId = state.selectedEventId;
+            state = {
+              ...createInitialState(),
+              ...remoteData,
+              isManager: keepManager,
+              selectedYear: remoteData.years && remoteData.years[keepSelectedYear] ? keepSelectedYear : remoteData.selectedYear,
+              selectedEventId: keepSelectedEventId
+            };
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeSharedState()));
+            } catch (e) {}
+            syncStatus = "Đã đồng bộ đám mây";
+            render();
+          } else {
+            saveState();
+          }
+        },
+        (err) => {
+          console.error("Lỗi lắng nghe Firestore:", err);
+          syncStatus = "Lỗi kết nối đám mây";
+          render();
+        }
+      );
+    } else {
+      syncStatus = "Chế độ cục bộ (chưa cấu hình Firebase)";
+      render();
+    }
   </script>
 </body>
 </html>
