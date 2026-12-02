@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cùng nhau thắp nến - Phòng KHKT-VT</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      background: linear-gradient(160deg, #effaf6 0%, #f4f9ff 48%, #f2fbf7 100%);
+      color: #163244;
+      min-height: 100vh;
+    }
+    .pastel-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid #d5ece4;
+      box-shadow: 0 10px 28px -12px rgba(24, 90, 98, 0.12);
+    }
+    .petal {
+      position: fixed;
+      top: -24px;
+      pointer-events: none;
+      z-index: 60;
+      animation: fallPetal linear forwards;
+    }
+    @keyframes fallPetal {
+      0% {
+        transform: translateY(-20px) rotate(0deg) translateX(0);
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(105vh) rotate(540deg) translateX(48px);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-teal-200 selection:text-teal-950">
+  <div id="app" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"></div>
+
+  <script>
+    const STORAGE_KEY = "cung_nhau_thap_nen_khkt_vt_v1";
+
+    const formatVND = (amount) => {
+      const num = Number(amount) || 0;
+      const sign = num < 0 ? "-" : "";
+      return sign + Math.abs(num).toLocaleString("vi-VN") + "đ";
+    };
+
+    const escapeHTML = (str = "") =>
+      String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+
+    const createInitialState = () => {
+      const currentYear = new Date().getFullYear();
+      const baseMembers = [
+        { id: "m1", name: "Nguyễn Minh Anh", birthday: "03-14", contribution: 500000 },
+        { id: "m2", name: "Trần Quốc Bảo", birthday: "05-22", contribution: 500000 },
+        { id: "m3", name: "Lê Thu Hà", birthday: "07-09", contribution: 300000 },
+        { id: "m4", name: "Phạm Đức Huy", birthday: "09-18", contribution: 500000 },
+        { id: "m5", name: "Võ Khánh Linh", birthday: "11-04", contribution: 300000 },
+        { id: "m6", name: "Đặng Hoàng Nam", birthday: "12-19", contribution: 500000 }
+      ];
+
+      const buildYearEvents = (year, members) =>
+        members.map((m, idx) => ({
+          id: `ev_${year}_${m.id}`,
+          memberId: m.id,
+          memberName: m.name,
+          birthday: `${year}-${m.birthday}`,
+          amount: m.contribution,
+          paid: idx === 0,
+          attendingUnpaid: false,
+          note: "",
+          partyLocation: "Quán ăn gần cơ quan",
+          partyTime: "17h30",
+          expenseAmount: idx === 0 ? 1450000 : 0,
+          expenseNote: idx === 0 ? "Đặt tiệc liên hoan sinh nhật" : "",
+          flowers: idx === 0 ? 12 : 0,
+          wishes:
+            idx === 0
+              ? [
+                  {
+                    id: "w_init_1",
+                    author: "Trần Quốc Bảo",
+                    text: "Chúc mừng sinh nhật anh/chị, luôn mạnh khỏe và nhiều năng lượng tích cực nhé!",
+                    time: "Hôm nay",
+                    reply: "Cảm ơn Bảo nhiều nhé, tối nay nhớ có mặt đông đủ!"
+                  }
+                ]
+              : [],
+          memories: [],
+          invoices: []
+        }));
+
+      return {
+        isManager: false,
+        pinCode: "1234",
+        activeTab: "events",
+        selectedYear: currentYear,
+        simulatedMonth: new Date().getMonth() + 1,
+        selectedEventId: `ev_${currentYear}_m1`,
+        detailTab: "memories",
+        members: baseMembers,
+        years: {
+          [currentYear]: {
+            year: currentYear,
+            openingBalance: 600000,
+            events: buildYearEvents(currentYear, baseMembers)
+          }
+        }
+      };
+    };
+
+    let state = (() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const init = createInitialState();
+          return { ...init, ...parsed, isManager: false };
+        }
+      } catch (e) {
+        console.warn("Không thể đọc dữ liệu lưu trữ:", e);
+      }
+      return createInitialState();
+    })();
+
+    const saveState = () => {
+      try {
+        const toSave = { ...state };
+        delete toSave.isManager;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } catch (e) {
+        alert("Dung lượng lưu trữ trình duyệt đã đầy (thường do nhiều ảnh kích thước lớn). Hãy dùng chức năng Sao lưu hoặc xóa bớt ảnh cũ.");
+      }
+    };
+
+    const getYearData = (year = state.selectedYear) => {
+      if (!state.years[year]) {
+        const prevYears = Object.keys(state.years).map(Number).sort((a, b) => a - b);
+        const lastYear = prevYears[prevYears.length - 1];
+        const carryOver = lastYear ? computeYearSummary(state.years[lastYear]).netBalance : 0;
+        state.years[year] = {
+          year,
+          openingBalance: carryOver,
+          events: state.members.map((m) => ({
+            id: `ev_${year}_${m.id}`,
+            memberId: m.id,
+            memberName: m.name,
+            birthday: `${year}-${m.birthday}`,
+            amount: m.contribution,
+            paid: false,
+            attendingUnpaid: false,
+            note: "",
+            partyLocation: "Quán ăn gần cơ quan",
+            partyTime: "17h30",
+            expenseAmount: 0,
+            expenseNote: "",
+            flowers: 0,
+            wishes: [],
+            memories: [],
+            invoices: []
+          }))
+        };
+      }
+      return state.years[year];
+    };
+
+    const computeYearSummary = (yearData) => {
+      const opening = Number(yearData.openingBalance) || 0;
+      const totalIncome = (yearData.events || []).reduce(
+        (sum, ev) => sum + (ev.paid ? Number(ev.amount) || 0 : 0),
+        0
+      );
+      const totalExpense = (yearData.events || []).reduce(
+        (sum, ev) => sum + (Number(ev.expenseAmount) || 0),
+        0
+      );
+      const netBalance = opening + totalIncome - totalExpense;
+      return { opening, totalIncome, totalExpense, netBalance };
+    };
+
+    const computeRunningLedger = (yearData) => {
+      const summary = computeYearSummary(yearData);
+      let running = summary.opening;
+      const rows = [];
+
+      rows.push({
+        label: `Quỹ Tồn Đầu Kỳ (${yearData.year})`,
+        date: `01/01/${yearData.year}`,
+        type: "Tồn đầu kỳ",
+        income: summary.opening > 0 ? summary.opening : 0,
+        expense: summary.opening < 0 ? Math.abs(summary.opening) : 0,
+        balanceAfter: running
+      });
+
+      const sortedEvents = [...(yearData.events || [])].sort((a, b) =>
+        a.birthday.localeCompare(b.birthday)
+      );
+
+      for (const ev of sortedEvents) {
+        if (ev.paid) {
+          const inc = Number(ev.amount) || 0;
+          running += inc;
+          rows.push({
+            label: `Đóng quỹ sinh nhật - ${ev.memberName}`,
+            date: ev.birthday,
+            type: "Thu quỹ",
+            income: inc,
+            expense: 0,
+            balanceAfter: running
+          });
+        }
+        const exp = Number(ev.expenseAmount) || 0;
+        if (exp > 0) {
+          running -= exp;
+          rows.push({
+            label: ev.expenseNote ? `Chi tiệc ${ev.memberName} (${ev.expenseNote})` : `Chi tiệc sinh nhật - ${ev.memberName}`,
+            date: ev.birthday,
+            type: "Chi tiệc",
+            income: 0,
+            expense: exp,
+            balanceAfter: running
+          });
+        }
+      }
+
+      return rows;
+    };
+
+    const launchPetals = () => {
+      const emojis = ["🌸", "🌷", "🌼", "✨", "🎉", "🕯️"];
+      for (let i = 0; i < 24; i++) {
+        const el = document.createElement("div");
+        el.className = "petal text-xl";
+        el.textContent = emojis[i % emojis.length];
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.animationDuration = 1.8 + Math.random() * 1.8 + "s";
+        el.style.animationDelay = Math.random() * 0.4 + "s";
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3800);
+      }
+    };
+
+    const readFilesAsDataURLs = (fileList, callback) => {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const results = [];
+      let loaded = 0;
+      files.forEach((file) => {
+        if (!file.type.startsWith("image/")) {
+          loaded++;
+          if (loaded === files.length) callback(results);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          results.push({
+            id: "img_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+            name: file.name,
+            url: e.target.result,
+            uploadedAt: new Date().toLocaleDateString("vi-VN")
+          });
+          loaded++;
+          if (loaded === files.length) callback(results);
+        };
+        reader.readAsDataURL(file);
+      });
+    };
+
+    // Hành động người dùng
+    window.toggleManagerMode = () => {
+      if (state.isManager) {
+        state.isManager = false;
+        render();
+        return;
+      }
+      const input = prompt("Nhập mã PIN Quản lý (mặc định: 1234):");
+      if (input === null) return;
+      if (input === state.pinCode) {
+        state.isManager = true;
+        render();
+      } else {
+        alert("Mã PIN chưa chính xác.");
+      }
+    };
+
+    window.changePinCode = () => {
+      if (!state.isManager) return;
+      const nextPin = prompt("Nhập mã PIN Quản lý mới (tối thiểu 4 ký tự):", state.pinCode);
+      if (nextPin && nextPin.trim().length >= 4) {
+        state.pinCode = nextPin.trim();
+        saveState();
+        alert("Đã cập nhật mã PIN Quản lý thành công.");
+      } else if (nextPin !== null) {
+        alert("Mã PIN cần có ít nhất 4 ký tự.");
+      }
+    };
+
+    window.setYear = (yearStr) => {
+      const yr = Number(yearStr);
+      state.selectedYear = yr;
+      const yData = getYearData(yr);
+      if (!yData.events.some((e) => e.id === state.selectedEventId)) {
+        state.selectedEventId = yData.events[0]?.id || "";
+      }
+      saveState();
+      render();
+    };
+
+    window.createNextYear = () => {
+      if (!state.isManager) return;
+      const years = Object.keys(state.years).map(Number).sort((a, b) => a - b);
+      const nextYear = (years[years.length - 1] || state.selectedYear) + 1;
+      const prevYearData = getYearData(years[years.length - 1] || state.selectedYear);
+      const carryOver = computeYearSummary(prevYearData).netBalance;
+
+      state.years[nextYear] = {
+        year: nextYear,
+        openingBalance: carryOver,
+        events: state.members.map((m) => ({
+          id: `ev_${nextYear}_${m.id}`,
+          memberId: m.id,
+          memberName: m.name,
+          birthday: `${nextYear}-${m.birthday}`,
+          amount: m.contribution,
+          paid: false,
+          attendingUnpaid: false,
+          note: "",
+          partyLocation: "Quán ăn gần cơ quan",
+          partyTime: "17h30",
+          expenseAmount: 0,
+          expenseNote: "",
+          flowers: 0,
+          wishes: [],
+          memories: [],
+          invoices: []
+        }))
+      };
+      state.selectedYear = nextYear;
+      state.selectedEventId = state.years[nextYear].events[0]?.id || "";
+      saveState();
+      render();
+      alert(`Đã tạo năm ${nextYear} và kết chuyển số dư ${formatVND(carryOver)} làm Quỹ Tồn Đầu Kỳ.`);
+    };
+
+    window.setSimulatedMonth = (m) => {
+      state.simulatedMonth = Number(m);
+      render();
+    };
+
+    window.setTab = (tab) => {
+      state.activeTab = tab;
+      render();
+    };
+
+    window.selectEvent = (evId) => {
+      state.selectedEventId = evId;
+      state.activeTab = "events";
+      render();
+    };
+
+    window.setDetailTab = (dTab) => {
+      state.detailTab = dTab;
+      render();
+    };
+
+    window.throwFlowers = (evId) => {
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      ev.flowers = (Number(ev.flowers) || 0) + 1;
+      saveState();
+      launchPetals();
+      render();
+    };
+
+    window.addWish = (event, evId) => {
+      event.preventDefault();
+      const form = event.target;
+      const author = form.author.value.trim();
+      const text = form.text.value.trim();
+      if (!author || !text) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      ev.wishes.unshift({
+        id: "w_" + Date.now(),
+        author,
+        text,
+        time: new Date().toLocaleDateString("vi-VN"),
+        reply: ""
+      });
+      form.reset();
+      saveState();
+      render();
+    };
+
+    window.replyWish = (evId, wishId) => {
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      const wish = ev.wishes.find((w) => w.id === wishId);
+      if (!wish) return;
+      const replyText = prompt(`Phản hồi lời chúc của ${wish.author}:`, wish.reply || "");
+      if (replyText === null) return;
+      wish.reply = replyText.trim();
+      saveState();
+      render();
+    };
+
+    window.handleMemoryUpload = (inputEl, evId) => {
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      readFilesAsDataURLs(inputEl.files, (imgs) => {
+        ev.memories = [...imgs, ...(ev.memories || [])];
+        saveState();
+        render();
+      });
+    };
+
+    window.deleteMemory = (evId, imgId) => {
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      ev.memories = (ev.memories || []).filter((img) => img.id !== imgId);
+      saveState();
+      render();
+    };
+
+    window.handleInvoiceUpload = (inputEl, evId) => {
+      if (!state.isManager) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      readFilesAsDataURLs(inputEl.files, (imgs) => {
+        ev.invoices = [...imgs, ...(ev.invoices || [])];
+        saveState();
+        render();
+      });
+    };
+
+    window.deleteInvoice = (evId, imgId) => {
+      if (!state.isManager) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      ev.invoices = (ev.invoices || []).filter((img) => img.id !== imgId);
+      saveState();
+      render();
+    };
+
+    window.togglePaidStatus = (evId) => {
+      if (!state.isManager) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      ev.paid = !ev.paid;
+      if (ev.paid) {
+        ev.attendingUnpaid = false;
+      }
+      saveState();
+      render();
+    };
+
+    window.toggleAttendingUnpaid = (evId) => {
+      if (!state.isManager) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev || ev.paid) return;
+      ev.attendingUnpaid = !ev.attendingUnpaid;
+      saveState();
+      render();
+    };
+
+    window.updateEventNote = (evId, noteVal) => {
+      if (!state.isManager) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+      ev.note = noteVal;
+      saveState();
+    };
+
+    window.savePartyAndExpense = (event, evId) => {
+      event.preventDefault();
+      if (!state.isManager) return;
+      const form = event.target;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+
+      ev.partyTime = form.partyTime.value.trim() || "17h30";
+      ev.partyLocation = form.partyLocation.value.trim() || "Quán ăn gần cơ quan";
+      ev.expenseAmount = Math.max(0, Number(form.expenseAmount.value) || 0);
+      ev.expenseNote = form.expenseNote.value.trim();
+
+      saveState();
+      render();
+      alert("Đã cập nhật thông tin buổi tiệc và khoản chi tiêu.");
+    };
+
+    window.copyGuestAnnouncement = (evId) => {
+      if (!state.isManager) return;
+      const yData = getYearData();
+      const ev = yData.events.find((item) => item.id === evId);
+      if (!ev) return;
+
+      const guests = yData.events
+        .filter((item) => item.paid || item.attendingUnpaid)
+        .map((item, idx) => `${idx + 1}. ${item.memberName}`);
+
+      const msg =
+        `🕯️ THÔNG BÁO DANH SÁCH THAM DỰ SINH NHẬT ${ev.memberName.toUpperCase()} (${ev.birthday})\n` +
+        `⏰ Thời gian: ${ev.partyTime || "17h30"} | 📍 Địa điểm: ${ev.partyLocation || "Quán ăn gần cơ quan"}\n` +
+        `👥 Danh sách tham dự (${guests.length} thành viên):\n` +
+        (guests.length ? guests.join("\n") : "(Chưa có danh sách chốt)");
+
+      navigator.clipboard?.writeText(msg).then(
+        () => alert("Đã sao chép danh sách dự tiệc công bố vào bộ nhớ tạm!"),
+        () => prompt("Sao chép nội dung bên dưới:", msg)
+      );
+    };
+
+    window.addMember = (event) => {
+      event.preventDefault();
+      if (!state.isManager) return;
+      const form = event.target;
+      const name = form.memberName.value.trim();
+      const monthDay = form.memberBirthday.value; // MM-DD
+      const contribution = Number(form.memberContribution.value) || 500000;
+      if (!name || !monthDay) return;
+
+      const newMember = {
+        id: "m_" + Date.now(),
+        name,
+        birthday: monthDay,
+        contribution
+      };
+      state.members.push(newMember);
+
+      Object.keys(state.years).forEach((yrKey) => {
+        const yrNum = Number(yrKey);
+        state.years[yrKey].events.push({
+          id: `ev_${yrNum}_${newMember.id}`,
+          memberId: newMember.id,
+          memberName: newMember.name,
+          birthday: `${yrNum}-${newMember.birthday}`,
+          amount: newMember.contribution,
+          paid: false,
+          attendingUnpaid: false,
+          note: "",
+          partyLocation: "Quán ăn gần cơ quan",
+          partyTime: "17h30",
+          expenseAmount: 0,
+          expenseNote: "",
+          flowers: 0,
+          wishes: [],
+          memories: [],
+          invoices: []
+        });
+      });
+
+      form.reset();
+      saveState();
+      render();
+    };
+
+    window.updateMemberContribution = (memberId, newAmt) => {
+      if (!state.isManager) return;
+      const amt = Number(newAmt) || 500000;
+      const m = state.members.find((item) => item.id === memberId);
+      if (m) m.contribution = amt;
+
+      Object.values(state.years).forEach((yrObj) => {
+        const ev = yrObj.events.find((e) => e.memberId === memberId);
+        if (ev && !ev.paid) {
+          ev.amount = amt;
+        }
+      });
+
+      saveState();
+      render();
+    };
+
+    window.removeMember = (memberId) => {
+      if (!state.isManager) return;
+      const m = state.members.find((item) => item.id === memberId);
+      if (!m) return;
+      if (!confirm(`Xóa thành viên "${m.name}" khỏi danh sách phòng? Dữ liệu lịch sử đã ghi nhận sẽ vẫn được giữ lại.`)) return;
+
+      state.members = state.members.filter((item) => item.id !== memberId);
+      Object.values(state.years).forEach((yrObj) => {
+        yrObj.events = yrObj.events.filter((e) => e.memberId !== memberId);
+      });
+
+      const currentEvents = getYearData().events;
+      if (!currentEvents.some((e) => e.id === state.selectedEventId)) {
+        state.selectedEventId = currentEvents[0]?.id || "";
+      }
+
+      saveState();
+      render();
+    };
+
+    window.exportBackupJSON = () => {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+      const dl = document.createElement("a");
+      dl.setAttribute("href", dataStr);
+      dl.setAttribute("download", `cung-nhau-thap-nen-KHKT-VT-${new Date().toISOString().slice(0, 10)}.json`);
+      document.body.appendChild(dl);
+      dl.click();
+      dl.remove();
+    };
+
+    window.importBackupJSON = (inputEl) => {
+      if (!state.isManager) return;
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (imported && imported.years && imported.members) {
+            state = { ...createInitialState(), ...imported, isManager: true };
+            saveState();
+            render();
+            alert("Khôi phục dữ liệu thành công!");
+          } else {
+            alert("File sao lưu không hợp lệ.");
+          }
+        } catch (err) {
+          alert("Không thể đọc file sao lưu.");
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    function render() {
+      const root = document.getElementById("app");
+      const yearData = getYearData();
+      const summary = computeYearSummary(yearData);
+      const yearsList = Object.keys(state.years).map(Number).sort((a, b) => b - a);
+      const sortedEvents = [...(yearData.events || [])].sort((a, b) =>
+        a.birthday.localeCompare(b.birthday)
+      );
+
+      const monthEvents = sortedEvents.filter((ev) => {
+        const parts = (ev.birthday || "").split("-");
+        return Number(parts[1]) === Number(state.simulatedMonth);
+      });
+
+      const activeEvent =
+        sortedEvents.find((ev) => ev.id === state.selectedEventId) || sortedEvents[0] || null;
+
+      const isDeficit = summary.netBalance < 0;
+
+      root.innerHTML = `
+        <!-- Thanh điều khiển trên cùng -->
+        <header class="pastel-card rounded-3xl p-5 sm:p-6 mb-6">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-100/80 text-teal-900 text-xs font-semibold mb-2">
+                <span>🕯️</span>
+                <span>Sổ quỹ &amp; Sinh nhật nhiều năm</span>
+              </div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                Cùng nhau thắp nến
+              </h1>
+              <p class="text-sm sm:text-base font-medium text-teal-800 mt-0.5">
+                Phòng KHKT-VT
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <!-- Chọn năm -->
+              <label class="flex items-center gap-1.5 bg-white border border-teal-200 rounded-xl px-3 py-2 text-sm">
+                <span class="text-slate-500 font-medium">Năm:</span>
+                <select onchange="setYear(this.value)" class="font-bold text-teal-900 bg-transparent focus:outline-none">
+                  ${yearsList
+                    .map(
+                      (yr) => `<option value="${yr}" ${yr === state.selectedYear ? "selected" : ""}>${yr}</option>`
+                    )
+                    .join("")}
+                </select>
+              </label>
+
+              <!-- Kiểm tra tháng thông báo sinh nhật -->
+              <label class="flex items-center gap-1.5 bg-white border border-sky-200 rounded-xl px-3 py-2 text-sm">
+                <span class="text-slate-500 font-medium">Thông báo tháng:</span>
+                <select onchange="setSimulatedMonth(this.value)" class="font-semibold text-sky-900 bg-transparent focus:outline-none">
+                  ${Array.from({ length: 12 }, (_, i) => i + 1)
+                    .map(
+                      (m) =>
+                        `<option value="${m}" ${m === Number(state.simulatedMonth) ? "selected" : ""}>Tháng ${m}</option>`
+                    )
+                    .join("")}
+                </select>
+              </label>
+
+              ${
+                state.isManager
+                  ? `
+                <button onclick="createNextYear()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer">
+                  + Tạo năm mới &amp; Kết chuyển
+                </button>
+                <button onclick="changePinCode()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition cursor-pointer">
+                  Đổi PIN
+                </button>
+              `
+                  : ""
+              }
+
+              <button
+                onclick="toggleManagerMode()"
+                class="px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+                  state.isManager
+                    ? "bg-amber-500 hover:bg-amber-600 text-white shadow-sm"
+                    : "bg-slate-800 hover:bg-slate-900 text-white shadow-sm"
+                }"
+              >
+                ${state.isManager ? "🔓 Đang mở: Quản lý" : "🔒 Chế độ Quản lý"}
+              </button>
+            </div>
+          </div>
+
+          <!-- Banner thông báo sinh nhật khi vào tháng của thành viên -->
+          <div class="mt-5 rounded-2xl p-4 ${
+            monthEvents.length > 0
+              ? "bg-gradient-to-r from-amber-100/90 via-rose-100/80 to-teal-100/80 border border-amber-200"
+              : "bg-sky-50/90 border border-sky-100"
+          }">
+            ${
+              monthEvents.length > 0
+                ? `
+              <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div>
+                  <p class="text-xs font-bold uppercase tracking-wider text-rose-700">
+                    🎂 Thông báo sinh nhật tháng ${state.simulatedMonth}/${state.selectedYear}
+                  </p>
+                  <p class="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
+                    Tháng này có sinh nhật của: ${monthEvents.map((e) => escapeHTML(e.memberName)).join(", ")}!
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  ${monthEvents
+                    .map(
+                      (ev) => `
+                    <button
+                      onclick="selectEvent('${ev.id}'); throwFlowers('${ev.id}');"
+                      class="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-sm font-semibold shadow-xs transition cursor-pointer"
+                    >
+                      🌸 Tung hoa &amp; Xem ${escapeHTML(ev.memberName)}
+                    </button>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>
+            `
+                : `
+              <p class="text-sm text-sky-900 font-medium">
+                📅 Tháng ${state.simulatedMonth}/${state.selectedYear} hiện chưa có lịch sinh nhật nào được ghi nhận. Bạn có thể chọn tháng khác ở góc trên để xem thông báo.
+              </p>
+            `
+            }
+          </div>
+        </header>
+
+        <!-- 4 Thẻ tổng quan tài chính -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+          <div class="pastel-card rounded-2xl p-5">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Quỹ Tồn Đầu Kỳ</p>
+            <p class="text-2xl font-extrabold mt-2 ${summary.opening < 0 ? "text-rose-600" : "text-slate-800"}">
+              ${formatVND(summary.opening)}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">Kết chuyển sang năm ${state.selectedYear}</p>
+          </div>
+
+          <div class="pastel-card rounded-2xl p-5">
+            <p class="text-xs font-bold uppercase tracking-wider text-teal-700">Tổng Thu Quỹ Năm</p>
+            <p class="text-2xl font-extrabold text-teal-700 mt-2">
+              ${formatVND(summary.totalIncome)}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">Các khoản đóng góp đã xác nhận</p>
+          </div>
+
+          <div class="pastel-card rounded-2xl p-5">
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-700">Tổng Chi Tiệc Sinh Nhật</p>
+            <p class="text-2xl font-extrabold text-amber-700 mt-2">
+              ${formatVND(summary.totalExpense)}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">Tổng chi tiêu các đợt trong năm</p>
+          </div>
+
+          <div class="pastel-card rounded-2xl p-5 ${isDeficit ? "border-rose-300 bg-rose-50/70" : ""}">
+            <p class="text-xs font-bold uppercase tracking-wider ${isDeficit ? "text-rose-700" : "text-emerald-700"}">
+              ${isDeficit ? "Quỹ Âm Tạm Ứng" : "Số Dư Quỹ Hiện Tại"}
+            </p>
+            <p class="text-2xl font-extrabold mt-2 ${isDeficit ? "text-rose-600" : "text-emerald-700"}">
+              ${formatVND(summary.netBalance)}
+            </p>
+            <p class="text-xs ${isDeficit ? "text-rose-600 font-medium" : "text-slate-500"} mt-1">
+              ${isDeficit ? "Chi vượt thu — tự động khấu trừ đợt tiếp theo" : "Luân chuyển tiếp cho đợt sinh nhật kế tiếp"}
+            </p>
+          </div>
+        </section>
+
+        <!-- Các Tab chuyển đổi trang chính -->
+        <nav class="flex flex-wrap gap-2 mb-6">
+          <button
+            onclick="setTab('events')"
+            class="px-4 py-2.5 rounded-2xl text-sm font-bold transition cursor-pointer ${
+              state.activeTab === "events"
+                ? "bg-teal-700 text-white shadow-sm"
+                : "bg-white/80 text-slate-700 hover:bg-white border border-teal-100"
+            }"
+          >
+            Đợt Sinh Nhật &amp; Sự Kiện
+          </button>
+          <button
+            onclick="setTab('ledger')"
+            class="px-4 py-2.5 rounded-2xl text-sm font-bold transition cursor-pointer ${
+              state.activeTab === "ledger"
+                ? "bg-teal-700 text-white shadow-sm"
+                : "bg-white/80 text-slate-700 hover:bg-white border border-teal-100"
+            }"
+          >
+            Sổ Thu Chi Tổng Hợp
+          </button>
+          <button
+            onclick="setTab('members')"
+            class="px-4 py-2.5 rounded-2xl text-sm font-bold transition cursor-pointer ${
+              state.activeTab === "members"
+                ? "bg-teal-700 text-white shadow-sm"
+                : "bg-white/80 text-slate-700 hover:bg-white border border-teal-100"
+            }"
+          >
+            Danh Sách Thành Viên
+          </button>
+        </nav>
+
+        <!-- Nội dung theo Tab -->
+        ${renderActiveTabContent(yearData, sortedEvents, activeEvent)}
+      `;
+    }
+
+    function renderActiveTabContent(yearData, sortedEvents, activeEvent) {
+      if (state.activeTab === "ledger") {
+        const rows = computeRunningLedger(yearData);
+        return `
+          <section class="pastel-card rounded-3xl p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-xl font-bold text-slate-900">Sổ Thu Chi Tổng Hợp — Năm ${state.selectedYear}</h2>
+                <p class="text-sm text-slate-500">Theo dõi chi tiết dòng tiền thu, chi và số dư luân chuyển từng bước</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="exportBackupJSON()" class="px-3.5 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-bold cursor-pointer">
+                  Tải file sao lưu (.json)
+                </button>
+                ${
+                  state.isManager
+                    ? `
+                  <label class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold cursor-pointer">
+                    Khôi phục file
+                    <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(this)" />
+                  </label>
+                `
+                    : ""
+                }
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-teal-100 text-slate-500">
+                    <th class="py-3 px-3 font-semibold">Ngày</th>
+                    <th class="py-3 px-3 font-semibold">Nội dung</th>
+                    <th class="py-3 px-3 font-semibold">Loại</th>
+                    <th class="py-3 px-3 font-semibold text-right">Khoản thu</th>
+                    <th class="py-3 px-3 font-semibold text-right">Khoản chi</th>
+                    <th class="py-3 px-3 font-semibold text-right">Số dư sau giao dịch</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${rows
+                    .map(
+                      (r) => `
+                    <tr class="hover:bg-teal-50/40">
+                      <td class="py-3 px-3 whitespace-nowrap text-slate-600">${escapeHTML(r.date)}</td>
+                      <td class="py-3 px-3 font-medium text-slate-900">${escapeHTML(r.label)}</td>
+                      <td class="py-3 px-3 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          r.type === "Thu quỹ"
+                            ? "bg-teal-100 text-teal-800"
+                            : r.type === "Chi tiệc"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-100 text-slate-700"
+                        }">${escapeHTML(r.type)}</span>
+                      </td>
+                      <td class="py-3 px-3 text-right font-semibold text-teal-700 whitespace-nowrap">
+                        ${r.income > 0 ? "+" + formatVND(r.income) : "—"}
+                      </td>
+                      <td class="py-3 px-3 text-right font-semibold text-rose-600 whitespace-nowrap">
+                        ${r.expense > 0 ? "-" + formatVND(r.expense) : "—"}
+                      </td>
+                      <td class="py-3 px-3 text-right font-bold whitespace-nowrap ${
+                        r.balanceAfter < 0 ? "text-rose-600" : "text-slate-900"
+                      }">
+                        ${formatVND(r.balanceAfter)}
+                      </td>
+                    </tr>
+                  `
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      }
+
+      if (state.activeTab === "members") {
+        return `
+          <section class="pastel-card rounded-3xl p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+              <div>
+                <h2 class="text-xl font-bold text-slate-900">Danh Sách Thành Viên Phòng KHKT-VT</h2>
+                <p class="text-sm text-slate-500">Định mức đóng góp áp dụng cho từng đợt sinh nhật riêng lẻ</p>
+              </div>
+              <span class="text-xs font-semibold px-3 py-1.5 rounded-full bg-teal-100 text-teal-900">
+                Tổng số: ${state.members.length} thành viên
+              </span>
+            </div>
+
+            ${
+              state.isManager
+                ? `
+              <form onsubmit="addMember(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6 p-4 rounded-2xl bg-teal-50/70 border border-teal-200">
+                <input
+                  type="text"
+                  name="memberName"
+                  required
+                  placeholder="Họ và tên thành viên"
+                  class="px-3.5 py-2 rounded-xl bg-white border border-teal-200 text-sm focus:outline-none"
+                />
+                <input
+                  type="text"
+                  name="memberBirthday"
+                  required
+                  pattern="\\d{2}-\\d{2}"
+                  placeholder="Ngày sinh (MM-DD, vd: 08-15)"
+                  class="px-3.5 py-2 rounded-xl bg-white border border-teal-200 text-sm focus:outline-none"
+                />
+                <select name="memberContribution" class="px-3.5 py-2 rounded-xl bg-white border border-teal-200 text-sm font-semibold">
+                  <option value="500000">Mức đóng: 500.000đ</option>
+                  <option value="300000">Mức đóng: 300.000đ</option>
+                </select>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold cursor-pointer">
+                  + Thêm thành viên
+                </button>
+              </form>
+            `
+                : ""
+            }
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${state.members
+                .map(
+                  (m) => `
+                <div class="rounded-2xl border border-teal-100 bg-white p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p class="font-bold text-slate-900">${escapeHTML(m.name)}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Sinh nhật: ${escapeHTML(m.birthday)}</p>
+                    <p class="text-xs font-semibold text-teal-800 mt-1">Mức đóng: ${formatVND(m.contribution)}/đợt</p>
+                  </div>
+                  ${
+                    state.isManager
+                      ? `
+                    <div class="flex flex-col items-end gap-2">
+                      <select
+                        onchange="updateMemberContribution('${m.id}', this.value)"
+                        class="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-semibold"
+                      >
+                        <option value="500000" ${Number(m.contribution) === 500000 ? "selected" : ""}>500.000đ</option>
+                        <option value="300000" ${Number(m.contribution) === 300000 ? "selected" : ""}>300.000đ</option>
+                      </select>
+                      <button
+                        onclick="removeMember('${m.id}')"
+                        class="text-xs text-rose-600 hover:underline font-semibold cursor-pointer"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  `
+                      : ""
+                  }
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+        `;
+      }
+
+      // Tab 1: Đợt Sinh Nhật & Sự Kiện
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Cột trái: Danh sách các đợt sinh nhật trong năm -->
+          <aside class="lg:col-span-4 space-y-2.5">
+            <div class="pastel-card rounded-2xl p-4">
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-600 mb-3">
+                Lịch sinh nhật năm ${state.selectedYear}
+              </h2>
+              <div class="space-y-2">
+                ${sortedEvents
+                  .map((ev) => {
+                    const isSelected = activeEvent && ev.id === activeEvent.id;
+                    return `
+                      <button
+                        onclick="selectEvent('${ev.id}')"
+                        class="w-full text-left p-3.5 rounded-2xl border transition cursor-pointer ${
+                          isSelected
+                            ? "bg-teal-700 text-white border-teal-700 shadow-sm"
+                            : "bg-white hover:bg-teal-50/70 text-slate-800 border-teal-100"
+                        }"
+                      >
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-bold text-sm">${escapeHTML(ev.memberName)}</span>
+                          <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${
+                            isSelected ? "bg-white/20 text-white" : "bg-teal-100 text-teal-900"
+                          }">${escapeHTML(ev.birthday)}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs mt-1.5 ${
+                          isSelected ? "text-teal-100" : "text-slate-500"
+                        }">
+                          <span>🌸 ${Number(ev.flowers) || 0} lượt tung hoa</span>
+                          <span>${Number(ev.expenseAmount) > 0 ? "Chi: " + formatVND(ev.expenseAmount) : "Chưa chi tiệc"}</span>
+                        </div>
+                      </button>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          </aside>
+
+          <!-- Cột phải: Chi tiết đợt sinh nhật đang chọn -->
+          <div class="lg:col-span-8 space-y-6">
+            ${
+              activeEvent
+                ? renderEventDetail(activeEvent)
+                : `<div class="pastel-card rounded-3xl p-6 text-slate-500">Chưa có đợt sinh nhật nào trong năm ${state.selectedYear}.</div>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEventDetail(ev) {
+      return `
+        <section class="pastel-card rounded-3xl p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-teal-100">
+            <div>
+              <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-800 bg-teal-100/80 px-3 py-1 rounded-full">
+                <span>Đợt sinh nhật riêng</span>
+                <span>•</span>
+                <span>${escapeHTML(ev.birthday)}</span>
+              </div>
+              <h2 class="text-2xl font-extrabold text-slate-900 mt-2">
+                Sinh nhật ${escapeHTML(ev.memberName)}
+              </h2>
+              <p class="text-sm text-slate-500 mt-0.5">
+                Thời gian: <strong class="text-slate-700">${escapeHTML(ev.partyTime || "17h30")}</strong> • Địa điểm: <strong class="text-slate-700">${escapeHTML(ev.partyLocation || "Quán ăn gần cơ quan")}</strong>
+              </p>
+            </div>
+
+            <button
+              onclick="throwFlowers('${ev.id}')"
+              class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-bold text-sm shadow-sm transition cursor-pointer shrink-0"
+            >
+              🌸 Tung hoa chúc mừng (${Number(ev.flowers) || 0})
+            </button>
+          </div>
+
+          <!-- 2 Không gian chính: Lưu trữ kỷ niệm & Hóa đơn -->
+          <div class="flex flex-wrap gap-2 mt-5 mb-6">
+            <button
+              onclick="setDetailTab('memories')"
+              class="px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+                state.detailTab === "memories"
+                  ? "bg-rose-600 text-white"
+                  : "bg-rose-50 text-rose-800 hover:bg-rose-100"
+              }"
+            >
+              🎉 Lưu trữ kỷ niệm
+            </button>
+            <button
+              onclick="setDetailTab('invoices')"
+              class="px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+                state.detailTab === "invoices"
+                  ? "bg-amber-600 text-white"
+                  : "bg-amber-50 text-amber-900 hover:bg-amber-100"
+              }"
+            >
+              🧾 Hóa đơn
+            </button>
+          </div>
+
+          ${
+            state.detailTab === "memories"
+              ? renderMemorySpace(ev)
+              : renderInvoiceSpace(ev)
+          }
+        </section>
+
+        ${state.isManager ? renderManagerControlBox(ev) : ""}
+      `;
+    }
+
+    function renderMemorySpace(ev) {
+      const wishes = ev.wishes || [];
+      const memories = ev.memories || [];
+
+      return `
+        <div class="space-y-6">
+          <!-- Sổ Lời Chúc Mừng -->
+          <div class="rounded-2xl bg-rose-50/50 border border-rose-100 p-5">
+            <h3 class="text-base font-bold text-slate-900 mb-3">💌 Sổ Lời Chúc Mừng</h3>
+
+            <form onsubmit="addWish(event, '${ev.id}')" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+              <input
+                type="text"
+                name="author"
+                required
+                placeholder="Tên của bạn"
+                class="px-3.5 py-2 rounded-xl bg-white border border-rose-200 text-sm focus:outline-none"
+              />
+              <input
+                type="text"
+                name="text"
+                required
+                placeholder="Viết lời chúc gửi đến ${escapeHTML(ev.memberName)}..."
+                class="sm:col-span-2 px-3.5 py-2 rounded-xl bg-white border border-rose-200 text-sm focus:outline-none"
+              />
+              <div class="sm:col-span-3 flex justify-end">
+                <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+                  Gửi lời chúc
+                </button>
+              </div>
+            </form>
+
+            <div class="space-y-3">
+              ${
+                wishes.length > 0
+                  ? wishes
+                      .map(
+                        (w) => `
+                    <div class="rounded-xl bg-white border border-rose-100 p-3.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-sm text-slate-900">${escapeHTML(w.author)}</span>
+                        <span class="text-xs text-slate-400">${escapeHTML(w.time || "")}</span>
+                      </div>
+                      <p class="text-sm text-slate-700 mt-1">${escapeHTML(w.text)}</p>
+                      ${
+                        w.reply
+                          ? `
+                        <div class="mt-2.5 pl-3 border-l-2 border-teal-400 bg-teal-50/60 py-1.5 pr-2.5 rounded-r-lg">
+                          <p class="text-xs font-bold text-teal-900">Phản hồi từ ${escapeHTML(ev.memberName)}:</p>
+                          <p class="text-xs text-slate-700 mt-0.5">${escapeHTML(w.reply)}</p>
+                        </div>
+                      `
+                          : ""
+                      }
+                      <div class="mt-2">
+                        <button
+                          onclick="replyWish('${ev.id}', '${w.id}')"
+                          class="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
+                        >
+                          ${w.reply ? "Sửa phản hồi" : "Trả lời lời chúc"}
+                        </button>
+                      </div>
+                    </div>
+                  `
+                      )
+                      .join("")
+                  : `<p class="text-sm text-slate-500">Chưa có lời chúc nào cho đợt này. Hãy là người đầu tiên gửi lời chúc nhé!</p>`
+              }
+            </div>
+          </div>
+
+          <!-- Album Ảnh Vui Kỷ Niệm -->
+          <div class="rounded-2xl bg-teal-50/50 border border-teal-100 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+              <h3 class="text-base font-bold text-slate-900">📸 Album Ảnh Vui Kỷ Niệm</h3>
+              <label class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 w-fit">
+                <span>Tải ảnh kỷ niệm lên</span>
+                <input type="file" accept="image/*" multiple class="hidden" onchange="handleMemoryUpload(this, '${ev.id}')" />
+              </label>
+            </div>
+
+            ${
+              memories.length > 0
+                ? `
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                ${memories
+                  .map(
+                    (img) => `
+                  <div class="group relative rounded-xl overflow-hidden border border-teal-200 bg-white aspect-square">
+                    <img src="${img.url}" alt="${escapeHTML(img.name)}" class="w-full h-full object-cover" />
+                    ${
+                      state.isManager
+                        ? `
+                      <button
+                        onclick="deleteMemory('${ev.id}', '${img.id}')"
+                        class="absolute top-2 right-2 px-2 py-1 rounded-lg bg-rose-600/90 text-white text-xs font-bold opacity-90 hover:opacity-100 cursor-pointer"
+                      >
+                        Xóa
+                      </button>
+                    `
+                        : ""
+                    }
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `
+                : `<p class="text-sm text-slate-500">Chưa có ảnh kỷ niệm nào được tải lên sau buổi tiệc.</p>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInvoiceSpace(ev) {
+      const invoices = ev.invoices || [];
+      return `
+        <div class="space-y-5">
+          <!-- Bảng Kê Khoản Chi -->
+          <div class="rounded-2xl bg-amber-50/50 border border-amber-200/80 p-5">
+            <h3 class="text-base font-bold text-slate-900 mb-3">🧾 Bảng Kê Khoản Chi</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div class="bg-white rounded-xl p-3.5 border border-amber-100">
+                <p class="text-slate-500 text-xs">Chi phí buổi tiệc</p>
+                <p class="text-lg font-extrabold text-amber-800 mt-1">${formatVND(ev.expenseAmount)}</p>
+              </div>
+              <div class="bg-white rounded-xl p-3.5 border border-amber-100">
+                <p class="text-slate-500 text-xs">Diễn giải chi tiết</p>
+                <p class="font-semibold text-slate-800 mt-1">${escapeHTML(ev.expenseNote || "Chưa có ghi chú khoản chi")}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kho Lưu Trữ Hóa Đơn -->
+          <div class="rounded-2xl bg-white border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+              <h3 class="text-base font-bold text-slate-900">Kho Lưu Trữ Hóa Đơn</h3>
+              ${
+                state.isManager
+                  ? `
+                <label class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer w-fit">
+                  + Tải ảnh hóa đơn
+                  <input type="file" accept="image/*" multiple class="hidden" onchange="handleInvoiceUpload(this, '${ev.id}')" />
+                </label>
+              `
+                  : `<span class="text-xs text-slate-400">Chỉ Quản lý mới được tải/xóa hóa đơn</span>`
+              }
+            </div>
+
+            ${
+              invoices.length > 0
+                ? `
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                ${invoices
+                  .map(
+                    (bill) => `
+                  <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                    <img src="${bill.url}" alt="${escapeHTML(bill.name)}" class="w-full h-48 object-cover" />
+                    <div class="p-2.5 flex items-center justify-between text-xs bg-white">
+                      <span class="truncate text-slate-600">${escapeHTML(bill.name)}</span>
+                      ${
+                        state.isManager
+                          ? `
+                        <button
+                          onclick="deleteInvoice('${ev.id}', '${bill.id}')"
+                          class="text-rose-600 font-bold hover:underline ml-2 cursor-pointer"
+                        >
+                          Xóa
+                        </button>
+                      `
+                          : ""
+                      }
+                    </div>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `
+                : `<p class="text-sm text-slate-500">Chưa có ảnh hóa đơn nào được lưu cho đợt này.</p>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function renderManagerControlBox(ev) {
+      const yearData = getYearData();
+      const guestList = (yearData.events || []).filter((item) => item.paid || item.attendingUnpaid);
+
+      return `
+        <section class="pastel-card rounded-3xl p-6 border-2 border-amber-300/80 space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100 text-amber-900">
+                Riêng Quản lý
+              </span>
+              <h3 class="text-xl font-bold text-slate-900 mt-1.5">
+                Quản Lý Đóng Quỹ &amp; Chốt Khách Dự Tiệc
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Thông tin đóng quỹ và ghi chú tham gia chưa đóng được bảo mật, chỉ hiển thị ở chế độ Quản lý.
+              </p>
+            </div>
+            <button
+              onclick="copyGuestAnnouncement('${ev.id}')"
+              class="px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer shrink-0"
+            >
+              📋 Sao chép danh sách dự tiệc công bố
+            </button>
+          </div>
+
+          <!-- Form nhập chi tiêu & thông tin buổi tiệc -->
+          <form onsubmit="savePartyAndExpense(event, '${ev.id}')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Giờ tiệc</label>
+              <input type="text" name="partyTime" value="${escapeHTML(ev.partyTime || "17h30")}" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Địa điểm tiệc</label>
+              <input type="text" name="partyLocation" value="${escapeHTML(ev.partyLocation || "Quán ăn gần cơ quan")}" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Số tiền chi tiêu (VNĐ)</label>
+              <input type="number" name="expenseAmount" min="0" step="1000" value="${Number(ev.expenseAmount) || 0}" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-200 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Ghi chú khoản chi</label>
+              <input type="text" name="expenseNote" value="${escapeHTML(ev.expenseNote || "")}" placeholder="Vd: Tiền ăn tiệc sinh nhật" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-200 text-sm" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
+              <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer">
+                Lưu thông tin tiệc &amp; chi tiêu
+              </button>
+            </div>
+          </form>
+
+          <!-- Danh sách chốt dự kiến trước giờ tiệc -->
+          <div class="rounded-2xl bg-teal-50/60 border border-teal-200 p-4">
+            <p class="text-xs font-bold uppercase tracking-wider text-teal-900 mb-2">
+              Danh sách chốt tham dự buổi tiệc (${guestList.length} người)
+            </p>
+            <div class="flex flex-wrap gap-2">
+              ${
+                guestList.length > 0
+                  ? guestList
+                      .map(
+                        (g) => `
+                    <span class="px-3 py-1.5 rounded-xl bg-white border border-teal-200 text-xs font-semibold text-slate-800">
+                      ${escapeHTML(g.memberName)}
+                      ${!g.paid && g.attendingUnpaid ? `<span class="text-amber-700">(Tham gia - chưa kịp đóng)</span>` : ""}
+                    </span>
+                  `
+                      )
+                      .join("")
+                  : `<span class="text-xs text-slate-500">Chưa có thành viên nào được chốt tham dự.</span>`
+              }
+            </div>
+          </div>
+
+          <!-- Bảng theo dõi đóng quỹ từng thành viên -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500">
+                  <th class="py-2.5 px-2.5 font-semibold">Thành viên</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Mức đóng</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Đã đóng quỹ</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Tham gia (chưa kịp đóng)</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Ghi chú</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${(yearData.events || [])
+                  .map(
+                    (item) => `
+                  <tr>
+                    <td class="py-2.5 px-2.5 font-semibold text-slate-900">${escapeHTML(item.memberName)}</td>
+                    <td class="py-2.5 px-2.5 font-bold text-teal-800">${formatVND(item.amount)}</td>
+                    <td class="py-2.5 px-2.5">
+                      <input
+                        type="checkbox"
+                        ${item.paid ? "checked" : ""}
+                        onchange="togglePaidStatus('${item.id}')"
+                        class="w-4 h-4 accent-teal-700 cursor-pointer"
+                      />
+                    </td>
+                    <td class="py-2.5 px-2.5">
+                      <input
+                        type="checkbox"
+                        ${!item.paid && item.attendingUnpaid ? "checked" : ""}
+                        ${item.paid ? "disabled" : ""}
+                        onchange="toggleAttendingUnpaid('${item.id}')"
+                        class="w-4 h-4 accent-amber-600 cursor-pointer"
+                      />
+                    </td>
+                    <td class="py-2.5 px-2.5">
+                      <input
+                        type="text"
+                        value="${escapeHTML(item.note || "")}"
+                        onchange="updateEventNote('${item.id}', this.value)"
+                        placeholder="Ghi chú riêng..."
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                    </td>
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>
